@@ -1,0 +1,314 @@
+/* ---------------------------------------------------------------------
+   Employee Management System — design tokens & layout
+   Sidebar + topbar shell, card system, and component styling that sits
+   on top of Bootstrap 5's utility classes rather than fighting them.
+   --------------------------------------------------------------------- */
+
+:root {
+  --ems-primary: #4f46e5;
+  --ems-primary-dark: #4338ca;
+  --ems-accent: #06b6d4;
+  --ems-bg: #f5f6fb;
+  --ems-surface: #ffffff;
+  --ems-text: #1e2233;
+  --ems-text-muted: #6b7280;
+  --ems-border: #e7e8f0;
+  --ems-success: #16a34a;
+  --ems-danger: #dc2626;
+  --ems-warning: #d97706;
+  --ems-radius: 14px;
+  --ems-shadow: 0 4px 20px rgba(30, 34, 51, 0.06);
+  --ems-shadow-hover: 0 8px 28px rgba(30, 34, 51, 0.10);
+  --sidebar-width: 250px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background-color: var(--ems-bg);
+  color: var(--ems-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+a { text-decoration: none; }
+
+/* ---------------- Layout shell ---------------- */
+
+.ems-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.ems-sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+  color: #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.ems-sidebar-brand {
+  padding: 1.5rem 1.25rem;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ems-sidebar-brand i {
+  font-size: 1.3rem;
+  color: var(--ems-accent);
+}
+
+.ems-sidebar-nav {
+  flex: 1;
+  padding: 1.25rem 0.75rem;
+}
+
+.ems-sidebar-nav .nav-link {
+  color: #c7c9e8;
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ems-sidebar-nav .nav-link i { font-size: 1rem; width: 18px; text-align: center; }
+
+.ems-sidebar-nav .nav-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.ems-sidebar-nav .nav-link.active {
+  background: var(--ems-primary);
+  color: #fff;
+}
+
+.ems-sidebar-footer {
+  padding: 1rem 0.9rem 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ems-sidebar-user {
+  font-size: 0.82rem;
+  color: #9ca3d4;
+  margin-bottom: 0.6rem;
+  padding: 0 0.4rem;
+}
+
+.ems-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ems-topbar {
+  background: var(--ems-surface);
+  border-bottom: 1px solid var(--ems-border);
+  padding: 1rem 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ems-content {
+  padding: 1.75rem;
+  flex: 1;
+}
+
+.ems-footer {
+  text-align: center;
+  color: var(--ems-text-muted);
+  font-size: 0.82rem;
+  padding: 1rem;
+}
+
+/* ---------------- Cards ---------------- */
+
+.ems-card {
+  background: var(--ems-surface);
+  border: 1px solid var(--ems-border);
+  border-radius: var(--ems-radius);
+  box-shadow: var(--ems-shadow);
+}
+
+.ems-stat-card {
+  background: var(--ems-surface);
+  border: 1px solid var(--ems-border);
+  border-radius: var(--ems-radius);
+  padding: 1.25rem 1.4rem;
+  box-shadow: var(--ems-shadow);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+  height: 100%;
+}
+
+.ems-stat-card:hover {
+  box-shadow: var(--ems-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.ems-stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+  color: #fff;
+}
+
+.ems-stat-icon.bg-1 { background: linear-gradient(135deg, #6366f1, #4f46e5); }
+.ems-stat-icon.bg-2 { background: linear-gradient(135deg, #06b6d4, #0891b2); }
+.ems-stat-icon.bg-3 { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.ems-stat-icon.bg-4 { background: linear-gradient(135deg, #22c55e, #16a34a); }
+
+.ems-stat-label {
+  font-size: 0.78rem;
+  color: var(--ems-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.15rem;
+}
+
+.ems-stat-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ems-text);
+}
+
+/* ---------------- Buttons ---------------- */
+
+.btn-primary {
+  background-color: var(--ems-primary);
+  border-color: var(--ems-primary);
+}
+
+.btn-primary:hover, .btn-primary:focus {
+  background-color: var(--ems-primary-dark);
+  border-color: var(--ems-primary-dark);
+}
+
+.btn { border-radius: 9px; font-size: 0.88rem; }
+
+/* ---------------- Table ---------------- */
+
+.ems-table thead {
+  background: #f8f9fd;
+}
+
+.ems-table thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ems-text-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--ems-border);
+  padding: 0.85rem 1rem;
+}
+
+.ems-table tbody td {
+  padding: 0.85rem 1rem;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ems-border);
+  font-size: 0.9rem;
+}
+
+.ems-table tbody tr:last-child td { border-bottom: none; }
+.ems-table tbody tr:hover { background: #fafbff; }
+
+/* ---------------- Status badges ---------------- */
+
+.status-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.32rem 0.65rem;
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+
+.status-badge.status-active { background: #dcfce7; color: #15803d; }
+.status-badge.status-on_leave { background: #fef3c7; color: #b45309; }
+.status-badge.status-inactive { background: #fee2e2; color: #b91c1c; }
+
+/* ---------------- Auth pages ---------------- */
+
+.ems-auth-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 55%, #06b6d4 130%);
+  padding: 1.5rem;
+}
+
+.ems-auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--ems-surface);
+  border-radius: 18px;
+  padding: 2.25rem 2rem;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+.ems-auth-brand {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.ems-auth-brand i {
+  font-size: 2rem;
+  color: var(--ems-primary);
+}
+
+/* ---------------- Misc ---------------- */
+
+.ems-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.ems-empty-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--ems-text-muted);
+}
+
+.ems-empty-state i {
+  font-size: 2.5rem;
+  margin-bottom: 0.75rem;
+  display: block;
+  color: #cbd0f5;
+}
+
+@media (max-width: 860px) {
+  .ems-sidebar {
+    position: fixed;
+    left: -260px;
+    z-index: 1050;
+    transition: left 0.2s ease;
+  }
+  .ems-sidebar.open { left: 0; }
+  .ems-main { width: 100%; }
+}

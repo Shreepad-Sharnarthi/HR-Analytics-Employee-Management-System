@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard · Employee Management System{% endblock %}
+
+{% block content %}
+
+<div class="ems-page-header">
+    <div>
+        <h2 class="mb-1">Employee Dashboard</h2>
+        <p class="text-muted mb-0">Manage employee records and view workforce analytics.</p>
+    </div>
+
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'export_employees' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-download"></i> Export CSV
+        </a>
+        {% if perms.employees.add_employee %}
+        <a href="{% url 'add_employee' %}" class="btn btn-primary">
+            <i class="bi bi-person-plus-fill"></i> Add Employee
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-1"><i class="bi bi-people-fill"></i></div>
+            <div>
+                <div class="ems-stat-label">Employees</div>
+                <div class="ems-stat-value">{{ total_employees }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-2"><i class="bi bi-building"></i></div>
+            <div>
+                <div class="ems-stat-label">Departments</div>
+                <div class="ems-stat-value">{{ total_departments }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-3"><i class="bi bi-currency-rupee"></i></div>
+            <div>
+                <div class="ems-stat-label">Avg Salary</div>
+                <div class="ems-stat-value">₹{{ average_salary|floatformat:0 }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-4"><i class="bi bi-wallet2"></i></div>
+            <div>
+                <div class="ems-stat-label">Total Payroll</div>
+                <div class="ems-stat-value">₹{{ total_salary }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-pie-chart-fill me-1"></i> Department Distribution</div>
+            {% if department_labels %}
+            <canvas id="departmentChart" height="220"></canvas>
+            {% else %}
+            <p class="text-muted mb-0">No data yet — add an employee to see this chart.</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-graph-up me-1"></i> Status Overview</div>
+            {% if status_labels %}
+            <canvas id="statusChart" height="220"></canvas>
+            {% else %}
+            <p class="text-muted mb-0">No data yet — add an employee to see this chart.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="ems-card p-3 mb-3">
+    <form method="GET" class="row g-2 align-items-center">
+        <div class="col-12 col-md-5">
+            <div class="input-group">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" name="search"
+                       placeholder="Search by name, email, or department"
+                       value="{{ request.GET.search }}">
+            </div>
+        </div>
+        <div class="col-8 col-md-4">
+            <select class="form-select" name="sort">
+                <option value="">Sort by…</option>
+                <option value="name" {% if request.GET.sort == "name" %}selected{% endif %}>Name (A–Z)</option>
+                <option value="-name" {% if request.GET.sort == "-name" %}selected{% endif %}>Name (Z–A)</option>
+                <option value="salary" {% if request.GET.sort == "salary" %}selected{% endif %}>Salary (Low–High)</option>
+                <option value="-salary" {% if request.GET.sort == "-salary" %}selected{% endif %}>Salary (High–Low)</option>
+                <option value="department" {% if request.GET.sort == "department" %}selected{% endif %}>Department</option>
+            </select>
+        </div>
+        <div class="col-4 col-md-3 d-flex gap-2">
+            <button class="btn btn-primary flex-fill">Search</button>
+            <a href="{% url 'home' %}" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="ems-card">
+    <div class="table-responsive">
+        <table class="table ems-table mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Department</th>
+                    <th>Salary</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for employee in employees %}
+                <tr>
+                    <td class="fw-semibold">{{ employee.name }}</td>
+                    <td class="text-muted">{{ employee.email }}</td>
+                    <td>{{ employee.department }}</td>
+                    <td>₹{{ employee.salary }}</td>
+                    <td><span class="status-badge status-{{ employee.status }}">{{ employee.get_status_display }}</span></td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-2">
+                            {% if perms.employees.change_employee %}
+                            <a href="{% url 'edit_employee' employee.id %}" class="btn btn-outline-warning btn-sm">
+                                <i class="bi bi-pencil-square"></i>
+                            </a>
+                            {% endif %}
+                            {% if perms.employees.delete_employee %}
+                            <a href="{% url 'delete_employee' employee.id %}" class="btn btn-outline-danger btn-sm">
+                                <i class="bi bi-trash-fill"></i>
+                            </a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6">
+                        <div class="ems-empty-state">
+                            <i class="bi bi-inbox"></i>
+                            No employees found.
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% include "partials/_pagination.html" %}
+
+{% endblock %}
+
+{{ department_labels|json_script:"department-labels" }}
+{{ department_counts|json_script:"department-counts" }}
+{{ status_labels|json_script:"status-labels" }}
+{{ status_counts|json_script:"status-counts" }}
+
+{% block extra_js %}
+<script>
+const departmentCanvas = document.getElementById("departmentChart");
+if (departmentCanvas) {
+    new Chart(departmentCanvas, {
+        type: "pie",
+        data: {
+            labels: JSON.parse(document.getElementById("department-labels").textContent),
+            datasets: [{
+                data: JSON.parse(document.getElementById("department-counts").textContent),
+                backgroundColor: ["#4f46e5", "#06b6d4", "#f59e0b", "#22c55e", "#ec4899", "#8b5cf6"]
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+    });
+}
+
+const statusCanvas = document.getElementById("statusChart");
+if (statusCanvas) {
+    new Chart(statusCanvas, {
+        type: "doughnut",
+        data: {
+            labels: JSON.parse(document.getElementById("status-labels").textContent),
+            datasets: [{
+                data: JSON.parse(document.getElementById("status-counts").textContent),
+                backgroundColor: ["#16a34a", "#d97706", "#dc2626"]
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}Import Employees · Employee Management System{% endblock %}
+
+{% block content %}
+
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+
+        <div class="ems-card p-4">
+            <h4 class="mb-1"><i class="bi bi-upload"></i> Bulk Import Employees</h4>
+            <p class="text-muted mb-4">
+                Upload a CSV with columns: <code>name, email, department, salary</code>.
+                Rows with missing or invalid data will be skipped automatically.
+            </p>
+
+            <form method="POST" enctype="multipart/form-data" novalidate>
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label class="form-label" for="{{ form.csv_file.id_for_label }}">CSV File</label>
+                    {{ form.csv_file }}
+                    <div class="form-text">{{ form.csv_file.help_text }}</div>
+                    {% for error in form.csv_file.errors %}
+                    <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-success">
+                        <i class="bi bi-upload"></i> Upload &amp; Import
+                    </button>
+                    <a href="{% url 'home' %}" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}
