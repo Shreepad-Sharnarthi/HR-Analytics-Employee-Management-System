@@ -5,7 +5,7 @@ production-oriented architecture: class-based views, `ModelForm` validation,
 role-based access control enforced at both the view and template layer, a
 REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
 
-**Live demo:** _add your Render URL here after deploying_
+**Live demo:** run locally (see Setup below); hosted demo coming soon.
 
 ## Highlights
 
@@ -90,7 +90,7 @@ EmployeeManagementSystem/
 ## Local Setup
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Shreepad-Sharnarthi/HR-Analytics-Employee-Management-System.git
 cd EmployeeManagementSystem
 
 python -m venv venv
