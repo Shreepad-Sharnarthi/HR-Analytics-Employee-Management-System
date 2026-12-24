@@ -1,9 +1,10 @@
 services:
   - type: web
-    name: employee-management-system
-    env: python
+    name: hr-analytics-employee-management
+    runtime: python
+    plan: free
     buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput"
-    startCommand: "gunicorn ems.wsgi"
+    startCommand: "python manage.py migrate --noinput && gunicorn ems.wsgi --bind 0.0.0.0:$PORT"
     envVars:
       - key: SECRET_KEY
         generateValue: true
