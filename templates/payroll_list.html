@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block title %}Payroll{% endblock %}{% block content %}
+<div class="ems-page-header"><div><h2 class="mb-1">Payroll</h2><p class="text-muted mb-0">Monthly runs: draft → approved → paid. Net = gross − PF − tax − unpaid-leave deduction.</p></div></div>
+{% if perms.employees.add_payrollrun %}<div class="ems-card p-3 mb-3"><form method="post" class="row g-2 align-items-end">{% csrf_token %}<div class="col-md-4"><label class="form-label">Generate month</label>{{ form.month }}</div><div class="col-md-3"><button class="btn btn-primary">Generate Draft</button></div></form></div>{% endif %}
+<div class="ems-card p-3 mb-3"><div class="fw-semibold mb-2">Payroll Cost Trend (net)</div><div class="ems-chart-box"><canvas id="payrollChart"></canvas></div></div>
+{% for run in runs %}<div class="ems-card p-3 mb-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h5 class="mb-0">{{ run.month|date:"F Y" }} <span class="badge bg-secondary">{{ run.get_status_display }}</span></h5>
+<div class="d-flex gap-2 align-items-center"><span>Gross ₹{{ run.total_gross }} · <b>Net ₹{{ run.total_net }}</b></span>
+{% if run.status == 'draft' and perms.employees.change_payrollrun %}<form method="post" action="{% url 'payroll_approve' run.id %}">{% csrf_token %}<button class="btn btn-sm btn-success">Approve</button></form>{% endif %}
+{% if run.status == 'approved' and perms.employees.change_payrollrun %}<form method="post" action="{% url 'payroll_pay' run.id %}">{% csrf_token %}<button class="btn btn-sm btn-primary">Mark Paid</button></form>{% endif %}</div></div>
+<table class="table ems-table mb-0 mt-2"><thead><tr><th>Employee</th><th>Base</th><th>Allowances</th><th>PF</th><th>Tax</th><th>Unpaid</th><th>Net</th><th></th></tr></thead><tbody>
+{% for p in run.payslips.all %}<tr><td>{{ p.employee.name }}</td><td>₹{{ p.base_salary }}</td><td>₹{{ p.allowances }}</td><td>₹{{ p.pf_deduction }}</td><td>₹{{ p.tax_deduction }}</td><td>₹{{ p.unpaid_leave_deduction }} ({{ p.unpaid_leave_days }}d)</td><td class="fw-semibold">₹{{ p.net_pay }}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'payslip_detail' p.id %}">Payslip</a></td></tr>{% empty %}<tr><td colspan="8">No payslips.</td></tr>{% endfor %}
+</tbody></table></div>{% empty %}<div class="ems-card p-4">No payroll runs yet — generate one above.</div>{% endfor %}
+{{ payroll_labels|json_script:"payroll-labels" }}{{ payroll_totals|json_script:"payroll-totals" }}
+{% endblock %}{% block extra_js %}<script>
+const c=document.getElementById('payrollChart'); if(c){new Chart(c,{type:'bar',data:{labels:JSON.parse(document.getElementById('payroll-labels').textContent),datasets:[{label:'Net payroll ₹',data:JSON.parse(document.getElementById('payroll-totals').textContent),backgroundColor:'#4f46e5'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});}
+</script>{% endblock %}

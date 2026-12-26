@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block title %}Attendance{% endblock %}{% block content %}
+<div class="ems-page-header"><div><h2 class="mb-1">Attendance</h2><p class="text-muted mb-0">Today: {{ today_counts.present }} present · {{ today_counts.late }} late · {{ today_counts.absent }} absent · {{ today_counts.on_leave }} on leave</p></div>
+<div class="d-flex gap-2 flex-wrap">{% if my_employee %}<form method="post" action="{% url 'check_in' %}">{% csrf_token %}<button class="btn btn-success">Check In</button></form><form method="post" action="{% url 'check_out' %}">{% csrf_token %}<button class="btn btn-outline-secondary">Check Out</button></form>{% endif %}
+{% if perms.employees.add_attendance %}<a class="btn btn-primary" href="{% url 'attendance_add' %}">Add Record</a>{% endif %}</div></div>
+<div class="ems-card p-3 mb-3"><form method="get" class="row g-2"><div class="col-md-4"><input type="date" name="date" class="form-control" value="{{ request.GET.date }}"></div>
+<div class="col-md-4"><select name="status" class="form-select"><option value="">All statuses</option>{% for v,l in status_choices %}<option value="{{ v }}" {% if request.GET.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+<div class="col-md-4"><button class="btn btn-primary">Filter</button> <a class="btn btn-outline-secondary" href="{% url 'attendance_list' %}">Reset</a></div></form></div>
+<div class="ems-card mb-3"><table class="table ems-table mb-0"><thead><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Status</th></tr></thead><tbody>
+{% for r in records %}<tr><td class="fw-semibold">{{ r.employee.name }}<br><small class="text-muted">{{ r.employee.department }}</small></td><td>{{ r.date }}</td><td>{{ r.check_in|default:"—" }}</td><td>{{ r.check_out|default:"—" }}</td><td>{{ r.worked_hours|default:"—" }}</td><td>{{ r.get_status_display }}</td></tr>{% empty %}<tr><td colspan="6">No records.</td></tr>{% endfor %}
+</tbody></table></div>{% include "partials/_pagination.html" %}
+<div class="ems-card p-3 mt-3"><h5>Monthly summary</h5><table class="table ems-table mb-0"><thead><tr><th>Employee</th><th>Present</th><th>Late</th><th>Half</th><th>Absent</th><th>Leave</th></tr></thead><tbody>
+{% for s in monthly_summary %}<tr><td>{{ s.name }}</td><td>{{ s.present }}</td><td>{{ s.late }}</td><td>{{ s.half_day }}</td><td>{{ s.absent }}</td><td>{{ s.on_leave }}</td></tr>{% empty %}<tr><td colspan="6">No data this month.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

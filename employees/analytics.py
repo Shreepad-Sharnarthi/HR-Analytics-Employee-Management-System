@@ -12,7 +12,8 @@ from django.db.models import Avg, Count, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
-from .models import Employee, LeaveRequest
+from . import services
+from .models import Employee, JobPosting, LeaveRequest, PayrollRun
 
 STATUS_ORDER = [
     Employee.Status.ACTIVE,
@@ -150,4 +151,29 @@ def get_dashboard_analytics():
         "on_leave_today": on_leave_today,
         "on_leave_today_count": len(on_leave_today),
         "leave_type_breakdown": leave_type_breakdown,
+        **_hrms_analytics(),
+    }
+
+
+def _hrms_analytics():
+    """Attendance today, payroll cost trend, recruitment funnel, approvals."""
+    funnel = services.recruitment_funnel()
+    funnel["open_jobs"] = JobPosting.objects.filter(
+        status=JobPosting.Status.OPEN
+    ).count()
+    runs = list(PayrollRun.objects.order_by("month")[:12])
+    runs = list(reversed(runs[-6:])) if len(runs) > 6 else runs
+    payroll_labels = [r.month.strftime("%b %y") for r in runs]
+    payroll_totals = [float(r.total_net) for r in runs]
+    return {
+        "attendance_today": services.attendance_today_counts(),
+        "payroll_labels": payroll_labels,
+        "payroll_totals": payroll_totals,
+        "latest_payroll_total": payroll_totals[-1] if payroll_totals else 0,
+        "recruitment_funnel": funnel,
+        "funnel_labels": funnel["labels"],
+        "funnel_counts": funnel["counts"],
+        "pending_approvals": LeaveRequest.objects.filter(
+            status=LeaveRequest.Status.PENDING
+        ).count(),
     }

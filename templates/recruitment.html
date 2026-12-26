@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block title %}Recruitment{% endblock %}{% block content %}
+<div class="ems-page-header"><div><h2 class="mb-1">Recruitment</h2><p class="text-muted mb-0">{{ funnel.open_jobs }} open jobs · {{ funnel.total_candidates }} candidates · hire conversion {{ funnel.hire_conversion_percent }}%</p></div>
+<div class="d-flex gap-2">{% if perms.employees.add_jobposting %}<a class="btn btn-outline-primary" href="{% url 'job_add' %}">Add Job</a>{% endif %}{% if perms.employees.add_candidate %}<a class="btn btn-primary" href="{% url 'candidate_add' %}">Add Candidate</a>{% endif %}</div></div>
+<div class="row g-3 mb-3">{% for job in jobs %}<div class="col-md-4"><div class="ems-card p-3 h-100"><h5>{{ job.title }}</h5><p class="text-muted mb-1">{{ job.department }} · {{ job.openings }} opening(s) · {{ job.get_status_display }}</p><p class="small">{{ job.description }}</p><span class="badge bg-primary">{{ job.candidates.count }} candidates</span></div></div>{% empty %}<div class="col-12"><div class="ems-card p-3">No jobs yet.</div></div>{% endfor %}</div>
+<div class="ems-card p-3 mb-3"><div class="fw-semibold mb-2">Candidate Funnel</div><div class="ems-chart-box"><canvas id="funnelChart"></canvas></div></div>
+<div class="row g-3">{% for col in pipeline %}<div class="col-md-4 col-xl-2"><div class="ems-card p-2 h-100"><h6>{{ col.label }} ({{ col.candidates|length }})</h6>
+{% for c in col.candidates %}<div class="border rounded p-2 mb-2"><b>{{ c.name }}</b><br><small class="text-muted">{{ c.job.title }}{% if c.rating %} · ★{{ c.rating }}{% endif %}</small>
+{% if perms.employees.change_candidate %}<form method="post" action="{% url 'candidate_move' c.id %}" class="d-flex gap-1 mt-2">{% csrf_token %}<select name="stage" class="form-select form-select-sm">{% for v,l in stage_choices %}<option value="{{ v }}" {% if c.stage == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select><button class="btn btn-sm btn-primary">Move</button></form>{% endif %}</div>
+{% empty %}<p class="text-muted small">Empty</p>{% endfor %}</div></div>{% endfor %}</div>
+{{ funnel.labels|json_script:"funnel-labels" }}{{ funnel.counts|json_script:"funnel-counts" }}
+{% endblock %}{% block extra_js %}<script>
+const c=document.getElementById('funnelChart'); if(c){new Chart(c,{type:'bar',data:{labels:JSON.parse(document.getElementById('funnel-labels').textContent),datasets:[{label:'Candidates',data:JSON.parse(document.getElementById('funnel-counts').textContent),backgroundColor:'#06b6d4'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}});}
+</script>{% endblock %}

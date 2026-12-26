@@ -59,6 +59,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'employees.middleware.CurrentUserMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -87,6 +88,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'employees.context_processors.hrms_context',
             ],
         },
     },
@@ -196,3 +198,12 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 3600
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+
+# HRMS configuration
+WORK_START_TIME = os.environ.get('WORK_START_TIME', '09:30')
+LATE_GRACE_MINUTES = int(os.environ.get('LATE_GRACE_MINUTES', '15'))
+# Payroll percentages (see employees.services.calculate_payslip)
+PAYROLL_ALLOWANCE_PERCENT = os.environ.get('PAYROLL_ALLOWANCE_PERCENT', '10')
+PAYROLL_PF_PERCENT = os.environ.get('PAYROLL_PF_PERCENT', '12')
+PAYROLL_TAX_PERCENT = os.environ.get('PAYROLL_TAX_PERCENT', '5')

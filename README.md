@@ -1,6 +1,7 @@
-# Employee Management System
+# HR Analytics & Employee Management System (HRMS)
 
-A full-stack Django application for managing employee records — built with a
+A full-stack Django HRMS — employees, leave, attendance, payroll,
+recruitment, audit log and notifications — built with a
 production-oriented architecture: class-based views, `ModelForm` validation,
 role-based access control enforced at both the view and template layer, a
 REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
@@ -8,8 +9,13 @@ REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
 **Live demo:** https://hr-analytics-employee-management.onrender.com/
 (free tier — first load may take ~50s to wake)
 
-**Demo login:** username `demo` · password `demo1234`
-(Sample employees + leave requests are seeded automatically on each deploy.)
+**Demo accounts** (all password `demo1234`, seeded automatically on deploy):
+
+| Username   | Role     | Sees |
+|------------|----------|------|
+| `demo`     | HR Admin | Everything, incl. payroll + audit log |
+| `manager`  | Manager  | Own team (direct reports), leave approvals |
+| `employee` | Employee | Only own profile/leave/attendance/payslips |
 
 ## Highlights
 
@@ -44,12 +50,31 @@ REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
   export, and a created/skipped/duplicate summary after upload
 - **Analytics dashboard** (`employees/analytics.py`, shared by web + API) —
   headcount, departments, average/total payroll (excluding inactive),
-  tenure, pending/on-leave-today widgets, and five Chart.js charts:
+  tenure, pending/on-leave-today widgets, and seven Chart.js charts:
   department distribution, status, avg salary by department, salary
-  distribution, and 12-month hiring trend — all ORM aggregation
-- **Test suite** (`employees/tests.py`) covering models, authentication,
-  permission enforcement, CSV import/export edge cases, leave workflow,
-  analytics, demo seeding, and the REST API — 47 tests, all passing
+  distribution, 12-month hiring trend, payroll cost trend, and recruitment
+  funnel — plus attendance-today / open-jobs / pending-approval widgets — all ORM aggregation
+- **Roles + self-service** — HR Admin / Manager / Employee groups, manager
+  reporting lines (cycle-safe), user↔employee linking, and My Profile /
+  My Leave / My Attendance / My Payslips pages with object-level scoping
+  (employees see only their own data; managers see direct reports)
+- **Attendance** — daily check-in/out, late detection vs configurable start
+  time + grace, half-day detection, approved-leave integration (no
+  double-counting), monthly per-employee/department summaries, today widget
+- **Payroll** — monthly runs (draft → approved → paid), Decimal money with
+  documented rounding, allowances/PF/tax percentages configurable via env,
+  unpaid-leave deduction, print-friendly payslips, payroll cost trend chart
+- **Recruitment (ATS-lite)** — job postings, candidate pipeline with
+  validated stage transitions (applied → screening → interview → offer →
+  hired/rejected), funnel analytics + hire conversion, hiring creates/links
+  the Employee record duplicate-safely
+- **Audit log + notifications** — signal-based audit trail (actor, action,
+  object, timestamp; HR Admin only) and in-app notifications on leave
+  review, payroll approval, and candidate stage changes
+- **Test suite** (`employees/tests.py` + `employees/tests_v3.py`) covering
+  models, authentication, permissions/object-level access, CSV edge cases,
+  leave/attendance/payroll/recruitment workflows, audit/notifications,
+  analytics, demo seeding, and the REST API — 81 tests, all passing
 - **Modern UI** — custom design system (`static/css/style.css`) with a
   sidebar layout, status badges, and a consistent card system, instead of
   default Bootstrap components
@@ -77,16 +102,18 @@ EmployeeManagementSystem/
 ├── ems/                          # Project settings, root URLs, WSGI
 │   └── settings.py               # Env-driven config, security hardening, logging
 ├── employees/
-│   ├── models.py                 # Employee + LeaveRequest models, validation
+│   ├── models.py                 # Employee/Leave/Attendance/Payroll/ATS/Audit models
 │   ├── analytics.py              # Shared dashboard/API analytics (ORM aggregation)
 │   ├── forms.py                  # Employee/Leave/CSV forms, styled login form
-│   ├── views.py                  # Class-based views (dashboard/CRUD/leave/CSV)
+│   ├── services.py               # Roles, attendance, payroll calc, hiring logic
+│   ├── signals.py                # Audit log + workflow notifications
+│   ├── views.py                  # Class-based views (all modules + self-service)
 │   ├── management/commands/      # create_demo_user: demo login + seed data
 │   ├── api.py                    # DRF ViewSet (REST API)
 │   ├── serializers.py            # DRF serializers
 │   ├── admin.py                  # Configured Django admin
 │   ├── urls.py                   # App routes + API router
-│   └── tests.py                  # Model / view / permission / API tests
+│   ├── tests.py / tests_v3.py    # 81 tests: core + HRMS modules
 ├── static/css/style.css          # Custom design system (sidebar, cards, badges)
 ├── templates/
 │   ├── base.html                 # Sidebar shell layout
@@ -162,6 +189,17 @@ permissions as the web UI.
 | GET/POST | `/api/leave-requests/`                 | List / create leave requests (`?status=`, `?employee=`, `?search=`) |
 | POST   | `/api/leave-requests/{id}/approve/`      | Approve (needs `change_leaverequest`)      |
 | POST   | `/api/leave-requests/{id}/reject/`       | Reject (needs `change_leaverequest`)       |
+| GET/POST | `/api/attendance/`                     | Attendance (role-scoped; `?date=`, `?status=`, `?employee=`) |
+| POST   | `/api/attendance/check-in/` · `check-out/` | Self check-in/out for linked employee    |
+| GET    | `/api/attendance/summary/`               | Today counts + monthly per-employee summary |
+| GET    | `/api/payroll-runs/`                     | Payroll runs with totals                   |
+| POST   | `/api/payroll-runs/generate/`            | Generate draft `{year, month}`             |
+| POST   | `/api/payroll-runs/{id}/approve/` · `pay/` | Payroll workflow                         |
+| GET    | `/api/payslips/`                         | Payslips (employee-role: own only)         |
+| GET/POST | `/api/jobs/` · `/api/candidates/`      | Job postings / candidates                  |
+| POST   | `/api/candidates/{id}/move/`             | Move stage `{stage}` (hired creates Employee) |
+| GET    | `/api/candidates/funnel/`                | Pipeline funnel + conversion               |
+| GET    | `/api/notifications/`                    | Own notifications; POST `mark-read/` clears |
 
 Browsable API + login available at `/api-auth/login/` for manual testing.
 
@@ -176,7 +214,7 @@ Browsable API + login available at `/api-auth/login/` for manual testing.
 3. If not using the Blueprint, set env vars manually: `SECRET_KEY`,
    `DEBUG=False`, `ALLOWED_HOSTS=<your-app>.onrender.com`.
 4. The start command runs migrations + `create_demo_user`, seeding the
-   `demo` / `demo1234` login and sample data (SQLite resets on redeploy).
+   demo accounts (above) and sample data for every module (SQLite resets on redeploy).
    Override with `DEMO_USERNAME` / `DEMO_PASSWORD` env vars, or remove the
    command for a real deployment.
 

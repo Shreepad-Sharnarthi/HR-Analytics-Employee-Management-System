@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block title %}My Profile{% endblock %}{% block content %}
+<div class="ems-page-header"><div><h2 class="mb-1">My Profile</h2><p class="text-muted mb-0">Your employee record and reporting line.</p></div></div>
+{% if employee %}<div class="ems-card p-4"><h4>{{ employee.name }}</h4>
+<p class="text-muted">{{ employee.email }} · {{ employee.department }} · {{ employee.get_status_display }}</p>
+<div class="row g-3"><div class="col-md-3"><div class="ems-stat-label">Salary</div><div class="ems-stat-value">₹{{ employee.salary }}</div></div>
+<div class="col-md-3"><div class="ems-stat-label">Joined</div><div class="ems-stat-value">{{ employee.date_joined|date:"d M Y" }}</div></div>
+<div class="col-md-3"><div class="ems-stat-label">Tenure</div><div class="ems-stat-value">{{ employee.tenure_years }} yrs</div></div>
+<div class="col-md-3"><div class="ems-stat-label">Manager</div><div class="ems-stat-value">{{ employee.manager.name|default:"—" }}</div></div></div>
+{% if direct_reports %}<hr><h5>Direct reports</h5><ul>{% for r in direct_reports %}<li>{{ r.name }} ({{ r.department }})</li>{% endfor %}</ul>{% endif %}
+<div class="d-flex gap-2 mt-3"><a class="btn btn-primary" href="{% url 'my_leave' %}">My Leave</a><a class="btn btn-outline-primary" href="{% url 'my_attendance' %}">My Attendance</a><a class="btn btn-outline-primary" href="{% url 'my_payslips' %}">My Payslips</a></div></div>
+{% else %}<div class="ems-card p-4">Your account is not linked to an employee record yet. Ask HR to link it.</div>{% endif %}{% endblock %}

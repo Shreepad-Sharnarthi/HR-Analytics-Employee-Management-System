@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block title %}My Leave{% endblock %}{% block content %}
+<div class="ems-page-header"><div><h2 class="mb-1">My Leave</h2><p class="text-muted mb-0">Only your requests are shown here.</p></div></div>
+<div class="row g-3"><div class="col-lg-4"><div class="ems-card p-3"><h5>Apply for leave</h5>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary w-100">Submit</button></form></div></div>
+<div class="col-lg-8"><div class="ems-card"><table class="table ems-table mb-0"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr></thead><tbody>
+{% for l in leave_requests %}<tr><td>{{ l.get_leave_type_display }}</td><td>{{ l.start_date }} → {{ l.end_date }}</td><td>{{ l.days }}</td><td>{{ l.get_status_display }}</td></tr>{% empty %}<tr><td colspan="4">No leave requests yet.</td></tr>{% endfor %}
+</tbody></table></div></div></div>{% endblock %}

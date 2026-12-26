@@ -15,9 +15,31 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView, View
 
+from . import services
 from .analytics import get_dashboard_analytics
-from .forms import CSVImportForm, EmployeeForm, LeaveRequestForm, StyledAuthenticationForm
-from .models import Employee, LeaveRequest, normalize_department_name
+from .forms import (
+    AttendanceForm,
+    CandidateForm,
+    CSVImportForm,
+    EmployeeForm,
+    JobPostingForm,
+    LeaveRequestForm,
+    MyLeaveRequestForm,
+    PayrollGenerateForm,
+    StyledAuthenticationForm,
+)
+from .models import (
+    Attendance,
+    AuditLog,
+    Candidate,
+    Employee,
+    JobPosting,
+    LeaveRequest,
+    Notification,
+    PayrollRun,
+    Payslip,
+    normalize_department_name,
+)
 
 
 class LoginAndPermissionRequiredMixin(LoginRequiredMixin, PermissionRequiredMixin):
@@ -88,7 +110,7 @@ class EmployeeListView(LoginRequiredMixin, PaginationQueryMixin, ListView):
     }
 
     def get_queryset(self):
-        queryset = Employee.objects.all()
+        queryset = services.visible_employees(self.request.user).select_related('manager')
         search = (self.request.GET.get("search") or "").strip()
         sort = self.request.GET.get("sort")
         status_filter = self.request.GET.get("status")
@@ -185,7 +207,10 @@ class LeaveRequestListView(LoginRequiredMixin, PaginationQueryMixin, ListView):
     login_url = "login"
 
     def get_queryset(self):
-        queryset = LeaveRequest.objects.select_related("employee", "reviewed_by")
+        queryset = services.scope_by_employee(
+            self.request.user,
+            LeaveRequest.objects.select_related("employee", "reviewed_by"),
+        )
         status_filter = self.request.GET.get("status")
         search = (self.request.GET.get("search") or "").strip()
         if status_filter in LeaveRequest.Status.values:
@@ -236,6 +261,9 @@ class LeaveReviewView(LoginAndPermissionRequiredMixin, View):
         leave = get_object_or_404(
             LeaveRequest.objects.select_related("employee"), pk=pk
         )
+        if not services.can_access_employee(request.user, leave.employee) \
+                and not request.user.is_superuser:
+            raise PermissionDenied("You cannot review this employee's leave.")
         try:
             if self.approve:
                 leave.approve(request.user)
@@ -412,3 +440,340 @@ class EmployeeImportView(LoginAndPermissionRequiredMixin, View):
         with transaction.atomic():
             Employee.objects.bulk_create(new_employees)
         return len(new_employees), skipped, duplicates
+
+
+# ---------------------------------------------------------------------------
+# Self-service (employee sees only their own data)
+# ---------------------------------------------------------------------------
+
+class MyProfileView(LoginRequiredMixin, View):
+    def get(self, request):
+        employee = services.linked_employee(request.user)
+        reports = employee.direct_reports.all() if employee else []
+        return render(request, "my_profile.html", {
+            "employee": employee, "direct_reports": reports,
+        })
+
+
+class MyLeaveView(LoginRequiredMixin, View):
+    def get(self, request):
+        employee = services.linked_employee(request.user)
+        leaves = (
+            employee.leave_requests.all() if employee else LeaveRequest.objects.none()
+        )
+        return render(request, "my_leave.html", {
+            "employee": employee,
+            "leave_requests": leaves,
+            "form": MyLeaveRequestForm(employee=employee),
+        })
+
+    def post(self, request):
+        employee = services.linked_employee(request.user)
+        if employee is None:
+            messages.error(request, "Your account is not linked to an employee record.")
+            return redirect("my_leave")
+        form = MyLeaveRequestForm(request.POST, employee=employee)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Leave request submitted for approval.")
+            return redirect("my_leave")
+        return render(request, "my_leave.html", {
+            "employee": employee,
+            "leave_requests": employee.leave_requests.all(),
+            "form": form,
+        })
+
+
+class MyAttendanceView(LoginRequiredMixin, View):
+    def get(self, request):
+        employee = services.linked_employee(request.user)
+        records = (
+            employee.attendance_records.all()[:31]
+            if employee else Attendance.objects.none()
+        )
+        today = timezone.localdate()
+        summary = services.attendance_summary(
+            today.year, today.month,
+            Attendance.objects.filter(employee=employee) if employee else None,
+        )
+        return render(request, "my_attendance.html", {
+            "employee": employee, "records": records,
+            "summary": summary[0] if summary else None,
+            "today_record": (
+                Attendance.objects.filter(employee=employee, date=today).first()
+                if employee else None
+            ),
+        })
+
+
+class MyPayslipsView(LoginRequiredMixin, View):
+    def get(self, request):
+        employee = services.linked_employee(request.user)
+        payslips = (
+            employee.payslips.select_related("run").all()
+            if employee else Payslip.objects.none()
+        )
+        return render(request, "my_payslips.html", {
+            "employee": employee, "payslips": payslips,
+        })
+
+
+# ---------------------------------------------------------------------------
+# Attendance
+# ---------------------------------------------------------------------------
+
+class AttendanceListView(LoginRequiredMixin, PaginationQueryMixin, ListView):
+    model = Attendance
+    template_name = "attendance_list.html"
+    context_object_name = "records"
+    paginate_by = 20
+    login_url = "login"
+
+    def get_queryset(self):
+        qs = services.scope_by_employee(
+            self.request.user,
+            Attendance.objects.select_related("employee"),
+        )
+        day = self.request.GET.get("date")
+        status_filter = self.request.GET.get("status")
+        if day:
+            qs = qs.filter(date=day)
+        if status_filter in Attendance.Status.values:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        scoped = services.scope_by_employee(
+            self.request.user, Attendance.objects.all()
+        )
+        context.update({
+            "status_choices": Attendance.Status.choices,
+            "today_counts": services.attendance_today_counts(scoped),
+            "monthly_summary": services.attendance_summary(
+                today.year, today.month, scoped
+            ),
+            "my_employee": services.linked_employee(self.request.user),
+        })
+        return context
+
+
+class AttendanceCreateView(LoginAndPermissionRequiredMixin, CreateView):
+    model = Attendance
+    form_class = AttendanceForm
+    template_name = "attendance_form.html"
+    success_url = reverse_lazy("attendance_list")
+    permission_required = "employees.add_attendance"
+
+    def form_valid(self, form):
+        messages.success(self.request, "Attendance record saved.")
+        return super().form_valid(form)
+
+
+class CheckInOutView(LoginRequiredMixin, View):
+    """Self check-in/out for the logged-in employee. POST-only."""
+    action = "in"
+
+    def post(self, request):
+        employee = services.linked_employee(request.user)
+        if employee is None:
+            messages.error(request, "Your account is not linked to an employee record.")
+            return redirect("attendance_list")
+        try:
+            if self.action == "in":
+                record, result = services.check_in(employee)
+                messages.success(request, {
+                    "checked_in": f"Checked in at {record.check_in} ({record.get_status_display()}).",
+                    "already_checked_in": "You already checked in today.",
+                    "on_leave": "You are on approved leave today.",
+                }[result])
+            else:
+                record, result = services.check_out(employee)
+                messages.success(request, {
+                    "checked_out": f"Checked out at {record.check_out} ({record.worked_hours} hrs).",
+                    "already_checked_out": "You already checked out today.",
+                }[result])
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        return redirect(request.POST.get("next") or "attendance_list")
+
+
+# ---------------------------------------------------------------------------
+# Payroll
+# ---------------------------------------------------------------------------
+
+class PayrollListView(LoginAndPermissionRequiredMixin, View):
+    permission_required = "employees.view_payrollrun"
+
+    def get(self, request):
+        runs = PayrollRun.objects.prefetch_related("payslips__employee").all()
+        analytics = get_dashboard_analytics()
+        return render(request, "payroll_list.html", {
+            "runs": runs,
+            "form": PayrollGenerateForm(),
+            "payroll_labels": analytics["payroll_labels"],
+            "payroll_totals": analytics["payroll_totals"],
+        })
+
+    def post(self, request):
+        if not request.user.has_perm("employees.add_payrollrun"):
+            raise PermissionDenied("You cannot generate payroll.")
+        form = PayrollGenerateForm(request.POST)
+        if form.is_valid():
+            month = form.cleaned_data["month"]
+            try:
+                run = services.generate_payroll(month.year, month.month, request.user)
+                messages.success(
+                    request,
+                    f"Draft payroll generated for {run.month:%B %Y}: "
+                    f"{run.payslips.count()} payslips, net ₹{run.total_net}.",
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+        else:
+            messages.error(request, "Pick a valid payroll month.")
+        return redirect("payroll_list")
+
+
+class PayrollActionView(LoginAndPermissionRequiredMixin, View):
+    permission_required = "employees.change_payrollrun"
+    action = "approve"
+
+    def post(self, request, pk):
+        run = get_object_or_404(PayrollRun, pk=pk)
+        try:
+            if self.action == "approve":
+                run.approve()
+                messages.success(request, f"Payroll {run.month:%B %Y} approved.")
+            else:
+                run.mark_paid()
+                messages.success(request, f"Payroll {run.month:%B %Y} marked paid.")
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        return redirect("payroll_list")
+
+
+class PayslipDetailView(LoginRequiredMixin, View):
+    """HR/manager with view permission, or the employee themselves."""
+
+    def get(self, request, pk):
+        payslip = get_object_or_404(
+            Payslip.objects.select_related("employee", "run"), pk=pk
+        )
+        me = services.linked_employee(request.user)
+        is_own = me is not None and payslip.employee_id == me.pk
+        if not (is_own or services.is_hr_admin(request.user)
+                or request.user.has_perm("employees.view_payslip")
+                and not services.is_employee_role(request.user)):
+            raise PermissionDenied("You cannot view this payslip.")
+        return render(request, "payslip_detail.html", {"payslip": payslip})
+
+
+# ---------------------------------------------------------------------------
+# Recruitment
+# ---------------------------------------------------------------------------
+
+class RecruitmentView(LoginRequiredMixin, View):
+    def get(self, request):
+        jobs = JobPosting.objects.prefetch_related("candidates").all()
+        candidates = Candidate.objects.select_related("job").all()
+        pipeline = [
+            {
+                "stage": stage, "label": label,
+                "candidates": [c for c in candidates if c.stage == stage],
+            }
+            for stage, label in Candidate.Stage.choices
+        ]
+        funnel = services.recruitment_funnel()
+        funnel["open_jobs"] = jobs.filter(status=JobPosting.Status.OPEN).count()
+        return render(request, "recruitment.html", {
+            "jobs": jobs, "pipeline": pipeline, "funnel": funnel,
+            "stage_choices": Candidate.Stage.choices,
+        })
+
+
+class JobCreateView(LoginAndPermissionRequiredMixin, CreateView):
+    model = JobPosting
+    form_class = JobPostingForm
+    template_name = "job_form.html"
+    success_url = reverse_lazy("recruitment")
+    permission_required = "employees.add_jobposting"
+
+
+class CandidateCreateView(LoginAndPermissionRequiredMixin, CreateView):
+    model = Candidate
+    form_class = CandidateForm
+    template_name = "candidate_form.html"
+    success_url = reverse_lazy("recruitment")
+    permission_required = "employees.add_candidate"
+
+    def form_valid(self, form):
+        messages.success(self.request, "Candidate added to pipeline.")
+        return super().form_valid(form)
+
+
+class CandidateMoveView(LoginAndPermissionRequiredMixin, View):
+    permission_required = "employees.change_candidate"
+
+    def post(self, request, pk):
+        candidate = get_object_or_404(Candidate.objects.select_related("job"), pk=pk)
+        new_stage = request.POST.get("stage", "")
+        try:
+            if new_stage == Candidate.Stage.HIRED:
+                employee = services.hire_candidate(candidate)
+                messages.success(
+                    request, f"{candidate.name} hired — employee record ready ({employee.email})."
+                )
+            else:
+                candidate.move_to(new_stage)
+                messages.success(
+                    request, f"{candidate.name} moved to {candidate.get_stage_display()}."
+                )
+        except (ValueError, ValidationError) as exc:
+            messages.error(request, str(exc))
+        return redirect("recruitment")
+
+
+# ---------------------------------------------------------------------------
+# Audit log + notifications
+# ---------------------------------------------------------------------------
+
+class AuditLogListView(LoginRequiredMixin, PaginationQueryMixin, ListView):
+    model = AuditLog
+    template_name = "audit_list.html"
+    context_object_name = "entries"
+    paginate_by = 30
+    login_url = "login"
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not services.is_hr_admin(request.user):
+            raise PermissionDenied("Audit log is for HR Admin only.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        qs = AuditLog.objects.select_related("actor")
+        model_filter = self.request.GET.get("model")
+        if model_filter:
+            qs = qs.filter(model_name=model_filter)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["model_names"] = (
+            AuditLog.objects.values_list("model_name", flat=True).distinct()
+        )
+        return context
+
+
+class NotificationListView(LoginRequiredMixin, View):
+    def get(self, request):
+        notifications = request.user.notifications.all()[:50]
+        return render(request, "notifications.html", {
+            "notifications": notifications,
+        })
+
+    def post(self, request):
+        request.user.notifications.filter(is_read=False).update(is_read=True)
+        messages.success(request, "All notifications marked read.")
+        return redirect("notifications")

@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Employee, LeaveRequest
+from .models import Attendance, Candidate, Employee, JobPosting, LeaveRequest
 
 
 class BootstrapFormMixin:
@@ -31,13 +31,18 @@ class EmployeeForm(BootstrapFormMixin, forms.ModelForm):
 
     class Meta:
         model = Employee
-        fields = ["name", "email", "department", "salary", "status", "date_joined"]
+        fields = ["name", "email", "department", "salary", "status", "date_joined", "manager"]
         widgets = {
             "date_joined": forms.DateInput(attrs={"type": "date"}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["manager"].queryset = Employee.objects.exclude(
+                pk=self.instance.pk
+            )
+        self.fields["manager"].required = False
         self._style_fields()
 
     def clean_email(self):
@@ -106,3 +111,82 @@ class StyledAuthenticationForm(AuthenticationForm):
             "class": "form-control",
             "placeholder": "Enter your password",
         })
+
+
+class MyLeaveRequestForm(BootstrapFormMixin, forms.ModelForm):
+    """Self-service leave: employee is fixed to the logged-in user."""
+
+    class Meta:
+        model = LeaveRequest
+        fields = ["leave_type", "start_date", "end_date", "reason"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, employee=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.employee = employee
+        self._style_fields()
+
+    def save(self, commit=True):
+        self.instance.employee = self.employee
+        return super().save(commit=commit)
+
+
+class AttendanceForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = Attendance
+        fields = ["employee", "date", "check_in", "check_out", "status", "notes"]
+        widgets = {
+            "date": forms.DateInput(attrs={"type": "date"}),
+            "check_in": forms.TimeInput(attrs={"type": "time"}),
+            "check_out": forms.TimeInput(attrs={"type": "time"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
+
+
+class PayrollGenerateForm(BootstrapFormMixin, forms.Form):
+    month = forms.DateField(
+        widget=forms.DateInput(attrs={"type": "month"}),
+        help_text="Pick the payroll month.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
+
+
+class JobPostingForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = JobPosting
+        fields = ["title", "department", "openings", "description", "status"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_fields()
+
+
+class CandidateForm(BootstrapFormMixin, forms.ModelForm):
+    class Meta:
+        model = Candidate
+        fields = [
+            "job", "name", "email", "phone", "rating",
+            "expected_salary", "notes",
+        ]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["job"].queryset = JobPosting.objects.filter(
+            status=JobPosting.Status.OPEN
+        )
+        self._style_fields()
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()

@@ -93,6 +93,25 @@
 </div>
 
 <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><a href="{% url 'attendance_list' %}" class="text-decoration-none"><div class="ems-stat-card">
+        <div class="ems-stat-icon bg-2"><i class="bi bi-clock-history"></i></div>
+        <div><div class="ems-stat-label">Present Today</div><div class="ems-stat-value">{{ attendance_today.present }}</div>
+        <small class="text-muted">{{ attendance_today.late }} late · {{ attendance_today.absent }} absent</small></div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{% url 'payroll_list' %}" class="text-decoration-none"><div class="ems-stat-card">
+        <div class="ems-stat-icon bg-3"><i class="bi bi-cash-stack"></i></div>
+        <div><div class="ems-stat-label">Latest Payroll (net)</div><div class="ems-stat-value">₹{{ latest_payroll_total|floatformat:0 }}</div>
+        <small class="text-muted">monthly cost trend below</small></div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{% url 'recruitment' %}" class="text-decoration-none"><div class="ems-stat-card">
+        <div class="ems-stat-icon bg-5"><i class="bi bi-briefcase-fill"></i></div>
+        <div><div class="ems-stat-label">Open Jobs</div><div class="ems-stat-value">{{ recruitment_funnel.open_jobs }}</div>
+        <small class="text-muted">{{ recruitment_funnel.total_candidates }} candidates in pipeline</small></div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{% url 'leave_list' %}?status=pending" class="text-decoration-none"><div class="ems-stat-card">
+        <div class="ems-stat-icon bg-6"><i class="bi bi-check2-square"></i></div>
+        <div><div class="ems-stat-label">Pending Approvals</div><div class="ems-stat-value">{{ pending_approvals }}</div>
+        <small class="text-muted">leave requests waiting</small></div></div></a></div>
+</div>
+
+<div class="row g-3 mb-4">
     <div class="col-md-6">
         <div class="ems-card p-3 h-100">
             <div class="fw-semibold mb-2"><i class="bi bi-pie-chart-fill me-1"></i> Department Distribution</div>
@@ -133,6 +152,18 @@
         <div class="ems-card p-3 h-100">
             <div class="fw-semibold mb-2"><i class="bi bi-graph-up-arrow me-1"></i> Hiring Trend (last 12 months)</div>
             <div class="ems-chart-box"><canvas id="hiringChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-cash-stack me-1"></i> Payroll Cost Trend (net)</div>
+            <div class="ems-chart-box"><canvas id="payrollChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-funnel-fill me-1"></i> Recruitment Funnel</div>
+            <div class="ems-chart-box"><canvas id="funnelChart"></canvas></div>
         </div>
     </div>
 </div>
@@ -242,6 +273,10 @@
 {{ hiring_counts|json_script:"hiring-counts" }}
 {{ salary_labels|json_script:"salary-labels" }}
 {{ salary_counts|json_script:"salary-counts" }}
+{{ payroll_labels|json_script:"payroll-labels" }}
+{{ payroll_totals|json_script:"payroll-totals" }}
+{{ funnel_labels|json_script:"funnel-labels" }}
+{{ funnel_counts|json_script:"funnel-counts" }}
 
 {% endblock %}
 
@@ -318,6 +353,21 @@ if (hiringCanvas) {
         options: { ...chartOptions, plugins: { legend: { display: false } },
                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
+}
+const payrollCanvas = document.getElementById("payrollChart");
+if (payrollCanvas) {
+    new Chart(payrollCanvas, { type: "bar",
+        data: { labels: chartData("payroll-labels"),
+            datasets: [{ label: "Net payroll ₹", data: chartData("payroll-totals"), backgroundColor: "#f59e0b" }] },
+        options: { ...chartOptions, plugins: { legend: { display: false } } } });
+}
+const funnelCanvas = document.getElementById("funnelChart");
+if (funnelCanvas) {
+    new Chart(funnelCanvas, { type: "bar",
+        data: { labels: chartData("funnel-labels"),
+            datasets: [{ label: "Candidates", data: chartData("funnel-counts"), backgroundColor: "#06b6d4" }] },
+        options: { ...chartOptions, indexAxis: "y", plugins: { legend: { display: false } },
+                   scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } } });
 }
 </script>
 {% endblock %}

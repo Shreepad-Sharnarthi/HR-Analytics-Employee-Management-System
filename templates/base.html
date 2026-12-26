@@ -47,6 +47,31 @@
                 <i class="bi bi-download"></i> Export CSV
             </a>
             {% endif %}
+            <a href="{% url 'attendance_list' %}" class="nav-link {% if request.resolver_match.url_name == 'attendance_list' %}active{% endif %}">
+                <i class="bi bi-clock-history"></i> Attendance
+            </a>
+            {% if perms.employees.view_payrollrun %}
+            <a href="{% url 'payroll_list' %}" class="nav-link {% if request.resolver_match.url_name == 'payroll_list' %}active{% endif %}">
+                <i class="bi bi-cash-stack"></i> Payroll
+            </a>
+            {% endif %}
+            <a href="{% url 'recruitment' %}" class="nav-link {% if request.resolver_match.url_name == 'recruitment' %}active{% endif %}">
+                <i class="bi bi-briefcase-fill"></i> Recruitment
+            </a>
+            {% if my_employee %}
+            <a href="{% url 'my_profile' %}" class="nav-link {% if 'my_' in request.resolver_match.url_name %}active{% endif %}">
+                <i class="bi bi-person-badge-fill"></i> My Space
+            </a>
+            {% endif %}
+            <a href="{% url 'notifications' %}" class="nav-link {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}">
+                <i class="bi bi-bell-fill"></i> Notifications
+                {% if unread_notifications %}<span class="badge bg-danger">{{ unread_notifications }}</span>{% endif %}
+            </a>
+            {% if is_hr_admin %}
+            <a href="{% url 'audit_list' %}" class="nav-link {% if request.resolver_match.url_name == 'audit_list' %}active{% endif %}">
+                <i class="bi bi-shield-lock-fill"></i> Audit Log
+            </a>
+            {% endif %}
             <a href="/api/employees/" class="nav-link" target="_blank" rel="noopener">
                 <i class="bi bi-braces"></i> API
             </a>
