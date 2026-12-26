@@ -5,7 +5,11 @@ production-oriented architecture: class-based views, `ModelForm` validation,
 role-based access control enforced at both the view and template layer, a
 REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
 
-**Live demo:** run locally (see Setup below); hosted demo coming soon.
+**Live demo:** https://hr-analytics-employee-management.onrender.com/
+(free tier — first load may take ~50s to wake)
+
+**Demo login:** username `demo` · password `demo1234`
+(Sample employees are seeded automatically on each deploy.)
 
 ## Highlights
 
