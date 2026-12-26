@@ -39,9 +39,14 @@
                 <i class="bi bi-upload"></i> Import CSV
             </a>
             {% endif %}
+            <a href="{% url 'leave_list' %}" class="nav-link {% if request.resolver_match.url_name == 'leave_list' or request.resolver_match.url_name == 'leave_apply' %}active{% endif %}">
+                <i class="bi bi-calendar-week-fill"></i> Leave Requests
+            </a>
+            {% if perms.employees.view_employee %}
             <a href="{% url 'export_employees' %}" class="nav-link">
                 <i class="bi bi-download"></i> Export CSV
             </a>
+            {% endif %}
             <a href="/api/employees/" class="nav-link" target="_blank" rel="noopener">
                 <i class="bi bi-braces"></i> API
             </a>

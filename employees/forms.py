@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Employee
+from .models import Employee, LeaveRequest
 
 
 class BootstrapFormMixin:
@@ -9,7 +9,7 @@ class BootstrapFormMixin:
     automatically, so individual forms don't need to repeat widget styling."""
 
     def _style_fields(self):
-        for field_name, field in self.fields.items():
+        for field in self.fields.values():
             widget = field.widget
             existing = widget.attrs.get("class", "")
             if isinstance(widget, (forms.Select, forms.SelectMultiple)):
@@ -18,11 +18,16 @@ class BootstrapFormMixin:
                 css_class = "form-check-input"
             else:
                 css_class = "form-control"
-            widget.attrs["class"] = f"{existing} {css_class}".strip()
+            if css_class not in existing.split():
+                widget.attrs["class"] = f"{existing} {css_class}".strip()
 
 
 class EmployeeForm(BootstrapFormMixin, forms.ModelForm):
-    """Used for both creating and editing an Employee record."""
+    """Used for both creating and editing an Employee record.
+
+    Salary/date validation lives on the model fields (validators), so the
+    form, API serializer, and CSV import all enforce identical rules.
+    """
 
     class Meta:
         model = Employee
@@ -35,11 +40,32 @@ class EmployeeForm(BootstrapFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self._style_fields()
 
-    def clean_salary(self):
-        salary = self.cleaned_data["salary"]
-        if salary <= 0:
-            raise forms.ValidationError("Salary must be a positive number.")
-        return salary
+    def clean_email(self):
+        # Lower-case before the unique check in _post_clean() so
+        # "JANE@example.com" correctly collides with "jane@example.com".
+        return self.cleaned_data["email"].strip().lower()
+
+
+class LeaveRequestForm(BootstrapFormMixin, forms.ModelForm):
+    """Apply-for-leave form. Date order and overlap rules live in
+    LeaveRequest.clean(), which ModelForm runs via full_clean()."""
+
+    class Meta:
+        model = LeaveRequest
+        fields = ["employee", "leave_type", "start_date", "end_date", "reason"]
+        widgets = {
+            "start_date": forms.DateInput(attrs={"type": "date"}),
+            "end_date": forms.DateInput(attrs={"type": "date"}),
+            "reason": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Inactive employees cannot apply for leave.
+        self.fields["employee"].queryset = Employee.objects.exclude(
+            status=Employee.Status.INACTIVE
+        )
+        self._style_fields()
 
 
 class CSVImportForm(forms.Form):
@@ -47,7 +73,8 @@ class CSVImportForm(forms.Form):
 
     csv_file = forms.FileField(
         label="CSV File",
-        help_text="Columns required: name, email, department, salary",
+        help_text="Columns required: name, email, department, salary. "
+        "Optional: status, date_joined (YYYY-MM-DD).",
     )
 
     def __init__(self, *args, **kwargs):

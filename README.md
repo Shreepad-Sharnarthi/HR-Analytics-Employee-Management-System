@@ -9,7 +9,7 @@ REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
 (free tier — first load may take ~50s to wake)
 
 **Demo login:** username `demo` · password `demo1234`
-(Sample employees are seeded automatically on each deploy.)
+(Sample employees + leave requests are seeded automatically on each deploy.)
 
 ## Highlights
 
@@ -24,22 +24,32 @@ REST API, CSV bulk import/export, an analytics dashboard, and test coverage.
   trigger it, and it's not CSRF-protected the way a form submission is).
   Deleting now renders a confirmation page on `GET` and only removes the
   record on `POST`
-- **Role-based access control** — Add/Edit/Delete are gated by Django's
-  built-in permission system (`employees.add_employee`, `change_employee`,
-  `delete_employee`), enforced identically in the web views (via
-  `PermissionRequiredMixin`) and the REST API (via `DjangoModelPermissions`)
-- **REST API** — full CRUD over `/api/employees/` built with Django REST
-  Framework, using DRF's built-in `SearchFilter`/`OrderingFilter` rather than
-  hand-written filtering logic, plus a `/api/employees/stats/` endpoint
-  mirroring the dashboard's analytics
-- **CSV bulk import/export** via Pandas, with per-row validation and a
-  created/skipped summary after upload
-- **Analytics dashboard** — headcount, department count, average/total
-  salary, plus a department-distribution pie chart and a status doughnut
-  chart (Chart.js), computed with Django ORM aggregation
+- **Role-based access control** — view/add/edit/delete (including CSV
+  export, which contains salaries) are gated by Django's built-in permission
+  system, enforced identically in the web views and the REST API; anonymous
+  users are redirected to login, unauthorized users get 403
+- **Leave management** — `LeaveRequest` workflow (annual/sick/casual/unpaid,
+  pending → approved/rejected) with overlap + date validation in the model,
+  approve/reject in web UI, admin bulk actions, and REST API; approving
+  leave that covers today flips the employee to On Leave, and the dashboard
+  shows pending approvals + who is on leave today
+- **REST API** — full CRUD over `/api/employees/` and
+  `/api/leave-requests/` (plus approve/reject actions) built with Django
+  REST Framework, search/ordering/status/department filters, and a
+  `/api/employees/stats/` endpoint mirroring the dashboard's analytics
+- **CSV bulk import/export** via Pandas, with full per-row model validation
+  (email format, duplicate emails, salary/date/status rules — blank cells,
+  BOM files, and fractional salaries handled), optional `status`/
+  `date_joined` columns so exports round-trip, formula-injection-safe
+  export, and a created/skipped/duplicate summary after upload
+- **Analytics dashboard** (`employees/analytics.py`, shared by web + API) —
+  headcount, departments, average/total payroll (excluding inactive),
+  tenure, pending/on-leave-today widgets, and five Chart.js charts:
+  department distribution, status, avg salary by department, salary
+  distribution, and 12-month hiring trend — all ORM aggregation
 - **Test suite** (`employees/tests.py`) covering models, authentication,
-  permission enforcement, the delete-is-POST-only fix, CSV import/export,
-  and the REST API — 17 tests, all passing
+  permission enforcement, CSV import/export edge cases, leave workflow,
+  analytics, demo seeding, and the REST API — 47 tests, all passing
 - **Modern UI** — custom design system (`static/css/style.css`) with a
   sidebar layout, status badges, and a consistent card system, instead of
   default Bootstrap components
@@ -67,9 +77,11 @@ EmployeeManagementSystem/
 ├── ems/                          # Project settings, root URLs, WSGI
 │   └── settings.py               # Env-driven config, security hardening, logging
 ├── employees/
-│   ├── models.py                 # Employee model + department name normalization
-│   ├── forms.py                  # EmployeeForm, CSVImportForm, styled login form
-│   ├── views.py                  # Class-based views (list/create/update/delete/CSV)
+│   ├── models.py                 # Employee + LeaveRequest models, validation
+│   ├── analytics.py              # Shared dashboard/API analytics (ORM aggregation)
+│   ├── forms.py                  # Employee/Leave/CSV forms, styled login form
+│   ├── views.py                  # Class-based views (dashboard/CRUD/leave/CSV)
+│   ├── management/commands/      # create_demo_user: demo login + seed data
 │   ├── api.py                    # DRF ViewSet (REST API)
 │   ├── serializers.py            # DRF serializers
 │   ├── admin.py                  # Configured Django admin
@@ -80,6 +92,7 @@ EmployeeManagementSystem/
 │   ├── base.html                 # Sidebar shell layout
 │   ├── partials/                 # Reusable message & pagination includes
 │   ├── home.html                 # Dashboard (stats, charts, table)
+│   ├── leave_list.html / leave_form.html  # Leave workflow pages
 │   ├── employee_form.html        # Shared create/edit form
 │   ├── employee_confirm_delete.html
 │   ├── import_employees.html
@@ -125,8 +138,11 @@ name,email,department,salary
 Jane Doe,jane@example.com,Engineering,65000
 ```
 
-Rows with missing fields or a non-numeric/non-positive salary are skipped;
-you'll see a summary of created vs. skipped rows after upload.
+Optional columns: `status` (active/on_leave/inactive) and `date_joined`
+(YYYY-MM-DD). Rows with missing/invalid fields, duplicate emails, or a
+fractional/non-positive salary are skipped; you'll see a summary of
+created vs. skipped vs. duplicate rows after upload. Employee emails are
+unique (case-insensitive) across the UI, API, and import.
 
 ## REST API
 
@@ -143,6 +159,9 @@ permissions as the web UI.
 | PUT    | `/api/employees/{id}/`                   | Update an employee                         |
 | DELETE | `/api/employees/{id}/`                   | Delete an employee                         |
 | GET    | `/api/employees/stats/`                  | Dashboard-style aggregate analytics        |
+| GET/POST | `/api/leave-requests/`                 | List / create leave requests (`?status=`, `?employee=`, `?search=`) |
+| POST   | `/api/leave-requests/{id}/approve/`      | Approve (needs `change_leaverequest`)      |
+| POST   | `/api/leave-requests/{id}/reject/`       | Reject (needs `change_leaverequest`)       |
 
 Browsable API + login available at `/api-auth/login/` for manual testing.
 
@@ -156,8 +175,10 @@ Browsable API + login available at `/api-auth/login/` for manual testing.
    start command `gunicorn ems.wsgi`).
 3. If not using the Blueprint, set env vars manually: `SECRET_KEY`,
    `DEBUG=False`, `ALLOWED_HOSTS=<your-app>.onrender.com`.
-4. Run `python manage.py createsuperuser` via Render's shell to create your
-   first login.
+4. The start command runs migrations + `create_demo_user`, seeding the
+   `demo` / `demo1234` login and sample data (SQLite resets on redeploy).
+   Override with `DEMO_USERNAME` / `DEMO_PASSWORD` env vars, or remove the
+   command for a real deployment.
 
 ## Author
 

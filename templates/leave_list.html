@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% block title %}Leave Requests · Employee Management System{% endblock %}
+
+{% block content %}
+
+<div class="ems-page-header">
+    <div>
+        <h2 class="mb-1">Leave Requests</h2>
+        <p class="text-muted mb-0">
+            {{ pending_count }} pending approval · {{ on_leave_today_count }} on leave today.
+        </p>
+    </div>
+    {% if perms.employees.add_leaverequest %}
+    <a href="{% url 'leave_apply' %}" class="btn btn-primary">
+        <i class="bi bi-calendar-plus-fill"></i> Apply for Leave
+    </a>
+    {% endif %}
+</div>
+
+<div class="ems-card p-3 mb-3">
+    <form method="GET" class="row g-2 align-items-center">
+        <div class="col-12 col-md-5">
+            <div class="input-group">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" name="search"
+                       placeholder="Search by employee or department"
+                       value="{{ request.GET.search }}">
+            </div>
+        </div>
+        <div class="col-8 col-md-4">
+            <select class="form-select" name="status">
+                <option value="">All statuses</option>
+                {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-4 col-md-3 d-flex gap-2">
+            <button class="btn btn-primary flex-fill">Filter</button>
+            <a href="{% url 'leave_list' %}" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="ems-card">
+    <div class="table-responsive">
+        <table class="table ems-table mb-0">
+            <thead>
+                <tr>
+                    <th>Employee</th>
+                    <th>Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for leave in leave_requests %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ leave.employee.name }}</div>
+                        <small class="text-muted">{{ leave.employee.department }}</small>
+                    </td>
+                    <td>{{ leave.get_leave_type_display }}</td>
+                    <td class="text-muted">{{ leave.start_date|date:"d M Y" }} – {{ leave.end_date|date:"d M Y" }}</td>
+                    <td>{{ leave.days }}</td>
+                    <td class="text-muted">{{ leave.reason|truncatechars:40|default:"—" }}</td>
+                    <td><span class="status-badge status-{{ leave.status }}">{{ leave.get_status_display }}</span></td>
+                    <td class="text-end">
+                        {% if leave.status == "pending" and perms.employees.change_leaverequest %}
+                        <div class="d-inline-flex gap-2">
+                            <form method="POST" action="{% url 'leave_approve' leave.id %}">
+                                {% csrf_token %}
+                                <button class="btn btn-outline-success btn-sm" title="Approve">
+                                    <i class="bi bi-check-lg"></i>
+                                </button>
+                            </form>
+                            <form method="POST" action="{% url 'leave_reject' leave.id %}">
+                                {% csrf_token %}
+                                <button class="btn btn-outline-danger btn-sm" title="Reject">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </div>
+                        {% elif leave.reviewed_by %}
+                        <small class="text-muted">by {{ leave.reviewed_by.get_username }}</small>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7">
+                        <div class="ems-empty-state">
+                            <i class="bi bi-calendar-x"></i>
+                            No leave requests found.
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% include "partials/_pagination.html" %}
+
+{% endblock %}

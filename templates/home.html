@@ -10,9 +10,11 @@
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
+        {% if perms.employees.view_employee %}
         <a href="{% url 'export_employees' %}" class="btn btn-outline-secondary">
             <i class="bi bi-download"></i> Export CSV
         </a>
+        {% endif %}
         {% if perms.employees.add_employee %}
         <a href="{% url 'add_employee' %}" class="btn btn-primary">
             <i class="bi bi-person-plus-fill"></i> Add Employee
@@ -28,6 +30,7 @@
             <div>
                 <div class="ems-stat-label">Employees</div>
                 <div class="ems-stat-value">{{ total_employees }}</div>
+                <small class="text-muted">{{ active_employees }} active</small>
             </div>
         </div>
     </div>
@@ -37,6 +40,7 @@
             <div>
                 <div class="ems-stat-label">Departments</div>
                 <div class="ems-stat-value">{{ total_departments }}</div>
+                <small class="text-muted">avg tenure {{ average_tenure_years }} yrs</small>
             </div>
         </div>
     </div>
@@ -46,6 +50,7 @@
             <div>
                 <div class="ems-stat-label">Avg Salary</div>
                 <div class="ems-stat-value">₹{{ average_salary|floatformat:0 }}</div>
+                <small class="text-muted">excl. inactive</small>
             </div>
         </div>
     </div>
@@ -55,8 +60,35 @@
             <div>
                 <div class="ems-stat-label">Total Payroll</div>
                 <div class="ems-stat-value">₹{{ total_salary }}</div>
+                <small class="text-muted">excl. inactive</small>
             </div>
         </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'leave_list' %}?status=pending" class="text-decoration-none">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-5"><i class="bi bi-hourglass-split"></i></div>
+            <div>
+                <div class="ems-stat-label">Pending Leave</div>
+                <div class="ems-stat-value">{{ pending_leave_count }}</div>
+                <small class="text-muted">awaiting approval</small>
+            </div>
+        </div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a href="{% url 'leave_list' %}?status=approved" class="text-decoration-none">
+        <div class="ems-stat-card">
+            <div class="ems-stat-icon bg-6"><i class="bi bi-calendar-week-fill"></i></div>
+            <div>
+                <div class="ems-stat-label">On Leave Today</div>
+                <div class="ems-stat-value">{{ on_leave_today_count }}</div>
+                <small class="text-muted">
+                    {% for leave in on_leave_today %}{{ leave.employee.name }}{% if not forloop.last %}, {% endif %}{% empty %}nobody{% endfor %}
+                </small>
+            </div>
+        </div>
+        </a>
     </div>
 </div>
 
@@ -65,7 +97,7 @@
         <div class="ems-card p-3 h-100">
             <div class="fw-semibold mb-2"><i class="bi bi-pie-chart-fill me-1"></i> Department Distribution</div>
             {% if department_labels %}
-            <canvas id="departmentChart" height="220"></canvas>
+            <div class="ems-chart-box"><canvas id="departmentChart"></canvas></div>
             {% else %}
             <p class="text-muted mb-0">No data yet — add an employee to see this chart.</p>
             {% endif %}
@@ -75,17 +107,39 @@
         <div class="ems-card p-3 h-100">
             <div class="fw-semibold mb-2"><i class="bi bi-graph-up me-1"></i> Status Overview</div>
             {% if status_labels %}
-            <canvas id="statusChart" height="220"></canvas>
+            <div class="ems-chart-box"><canvas id="statusChart"></canvas></div>
             {% else %}
             <p class="text-muted mb-0">No data yet — add an employee to see this chart.</p>
             {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-bar-chart-fill me-1"></i> Avg Salary by Department</div>
+            {% if department_labels %}
+            <div class="ems-chart-box"><canvas id="deptSalaryChart"></canvas></div>
+            {% else %}
+            <p class="text-muted mb-0">No data yet.</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-cash-stack me-1"></i> Salary Distribution</div>
+            <div class="ems-chart-box"><canvas id="salaryChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="ems-card p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-graph-up-arrow me-1"></i> Hiring Trend (last 12 months)</div>
+            <div class="ems-chart-box"><canvas id="hiringChart"></canvas></div>
         </div>
     </div>
 </div>
 
 <div class="ems-card p-3 mb-3">
     <form method="GET" class="row g-2 align-items-center">
-        <div class="col-12 col-md-5">
+        <div class="col-12 col-md-4">
             <div class="input-group">
                 <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" name="search"
@@ -93,17 +147,28 @@
                        value="{{ request.GET.search }}">
             </div>
         </div>
-        <div class="col-8 col-md-4">
+        <div class="col-6 col-md-3">
+            <select class="form-select" name="status">
+                <option value="">All statuses</option>
+                {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
             <select class="form-select" name="sort">
                 <option value="">Sort by…</option>
                 <option value="name" {% if request.GET.sort == "name" %}selected{% endif %}>Name (A–Z)</option>
                 <option value="-name" {% if request.GET.sort == "-name" %}selected{% endif %}>Name (Z–A)</option>
                 <option value="salary" {% if request.GET.sort == "salary" %}selected{% endif %}>Salary (Low–High)</option>
                 <option value="-salary" {% if request.GET.sort == "-salary" %}selected{% endif %}>Salary (High–Low)</option>
-                <option value="department" {% if request.GET.sort == "department" %}selected{% endif %}>Department</option>
+                <option value="department" {% if request.GET.sort == "department" %}selected{% endif %}>Department (A–Z)</option>
+                <option value="-department" {% if request.GET.sort == "-department" %}selected{% endif %}>Department (Z–A)</option>
+                <option value="-date_joined" {% if request.GET.sort == "-date_joined" %}selected{% endif %}>Newest joiners</option>
+                <option value="date_joined" {% if request.GET.sort == "date_joined" %}selected{% endif %}>Oldest joiners</option>
             </select>
         </div>
-        <div class="col-4 col-md-3 d-flex gap-2">
+        <div class="col-12 col-md-2 d-flex gap-2">
             <button class="btn btn-primary flex-fill">Search</button>
             <a href="{% url 'home' %}" class="btn btn-outline-secondary">Reset</a>
         </div>
@@ -119,6 +184,7 @@
                     <th>Email</th>
                     <th>Department</th>
                     <th>Salary</th>
+                    <th>Joined</th>
                     <th>Status</th>
                     <th class="text-end">Actions</th>
                 </tr>
@@ -130,6 +196,7 @@
                     <td class="text-muted">{{ employee.email }}</td>
                     <td>{{ employee.department }}</td>
                     <td>₹{{ employee.salary }}</td>
+                    <td class="text-muted">{{ employee.date_joined|date:"d M Y" }}</td>
                     <td><span class="status-badge status-{{ employee.status }}">{{ employee.get_status_display }}</span></td>
                     <td class="text-end">
                         <div class="d-inline-flex gap-2">
@@ -148,7 +215,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="6">
+                    <td colspan="7">
                         <div class="ems-empty-state">
                             <i class="bi bi-inbox"></i>
                             No employees found.
@@ -163,27 +230,39 @@
 
 {% include "partials/_pagination.html" %}
 
-{% endblock %}
-
+{# json_script data MUST stay inside the content block — content outside a #}
+{# block in a child template is discarded, which silently broke the charts. #}
 {{ department_labels|json_script:"department-labels" }}
 {{ department_counts|json_script:"department-counts" }}
+{{ department_average_salaries|json_script:"department-avg-salaries" }}
 {{ status_labels|json_script:"status-labels" }}
 {{ status_counts|json_script:"status-counts" }}
+{{ status_colors|json_script:"status-colors" }}
+{{ hiring_labels|json_script:"hiring-labels" }}
+{{ hiring_counts|json_script:"hiring-counts" }}
+{{ salary_labels|json_script:"salary-labels" }}
+{{ salary_counts|json_script:"salary-counts" }}
+
+{% endblock %}
 
 {% block extra_js %}
 <script>
+function chartData(id) {
+    const el = document.getElementById(id);
+    return el ? JSON.parse(el.textContent) : [];
+}
+const palette = ["#4f46e5", "#06b6d4", "#f59e0b", "#22c55e", "#ec4899", "#8b5cf6", "#ef4444", "#14b8a6", "#f97316", "#64748b"];
+const chartOptions = { responsive: true, maintainAspectRatio: false };
+
 const departmentCanvas = document.getElementById("departmentChart");
 if (departmentCanvas) {
     new Chart(departmentCanvas, {
         type: "pie",
         data: {
-            labels: JSON.parse(document.getElementById("department-labels").textContent),
-            datasets: [{
-                data: JSON.parse(document.getElementById("department-counts").textContent),
-                backgroundColor: ["#4f46e5", "#06b6d4", "#f59e0b", "#22c55e", "#ec4899", "#8b5cf6"]
-            }]
+            labels: chartData("department-labels"),
+            datasets: [{ data: chartData("department-counts"), backgroundColor: palette }]
         },
-        options: { responsive: true, maintainAspectRatio: false }
+        options: chartOptions
     });
 }
 
@@ -192,13 +271,52 @@ if (statusCanvas) {
     new Chart(statusCanvas, {
         type: "doughnut",
         data: {
-            labels: JSON.parse(document.getElementById("status-labels").textContent),
+            labels: chartData("status-labels"),
+            datasets: [{ data: chartData("status-counts"), backgroundColor: chartData("status-colors") }]
+        },
+        options: chartOptions
+    });
+}
+
+const deptSalaryCanvas = document.getElementById("deptSalaryChart");
+if (deptSalaryCanvas) {
+    new Chart(deptSalaryCanvas, {
+        type: "bar",
+        data: {
+            labels: chartData("department-labels"),
+            datasets: [{ label: "Avg salary ₹", data: chartData("department-avg-salaries"), backgroundColor: palette }]
+        },
+        options: { ...chartOptions, plugins: { legend: { display: false } } }
+    });
+}
+
+const salaryCanvas = document.getElementById("salaryChart");
+if (salaryCanvas) {
+    new Chart(salaryCanvas, {
+        type: "bar",
+        data: {
+            labels: chartData("salary-labels"),
+            datasets: [{ label: "Employees", data: chartData("salary-counts"), backgroundColor: "#06b6d4" }]
+        },
+        options: { ...chartOptions, plugins: { legend: { display: false } },
+                   scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
+}
+
+const hiringCanvas = document.getElementById("hiringChart");
+if (hiringCanvas) {
+    new Chart(hiringCanvas, {
+        type: "line",
+        data: {
+            labels: chartData("hiring-labels"),
             datasets: [{
-                data: JSON.parse(document.getElementById("status-counts").textContent),
-                backgroundColor: ["#16a34a", "#d97706", "#dc2626"]
+                label: "Hires", data: chartData("hiring-counts"),
+                borderColor: "#4f46e5", backgroundColor: "rgba(79,70,229,0.15)",
+                fill: true, tension: 0.3
             }]
         },
-        options: { responsive: true, maintainAspectRatio: false }
+        options: { ...chartOptions, plugins: { legend: { display: false } },
+                   scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
 }
 </script>

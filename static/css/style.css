@@ -312,3 +312,14 @@ a { text-decoration: none; }
   .ems-sidebar.open { left: 0; }
   .ems-main { width: 100%; }
 }
+
+/* ---------------- Leave badges / charts ---------------- */
+
+.status-badge.status-pending { background: #fef3c7; color: #b45309; }
+.status-badge.status-approved { background: #dcfce7; color: #15803d; }
+.status-badge.status-rejected { background: #fee2e2; color: #b91c1c; }
+
+.ems-stat-icon.bg-5 { background: linear-gradient(135deg, #ec4899, #db2777); }
+.ems-stat-icon.bg-6 { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+
+.ems-chart-box { position: relative; height: 240px; }
